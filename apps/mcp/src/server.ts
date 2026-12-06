@@ -92,6 +92,10 @@ export const app = new Skybridge({
               ],
             },
           },
+          openai: {
+            availableDisplayModes: ["inline", "fullscreen"],
+            preferredDisplayMode: "fullscreen",
+          },
         },
         async () => {
           const placed = await placedCount();

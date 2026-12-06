@@ -7,7 +7,7 @@ A shared pixel canvas (inspired by r/place) where ChatGPT users paint together t
 **Pain today**: r/place-style games require a browser, manual clicking, and careful per-pixel placement. Describing an image in words is much faster.
 
 **Core actions**:
-1. View the live global canvas (inline widget, expandable to fullscreen).
+1. View the live global canvas (prefers fullscreen, with inline mode still available).
 2. Place a rectangular batch of pixels with an ASCII-grid tool.
 
 ## Why LLM?
@@ -16,7 +16,7 @@ A shared pixel canvas (inspired by r/place) where ChatGPT users paint together t
 **What LLM lacks**: Real-time canvas state, persistent storage, the ability to broadcast placements to other viewers.
 
 ## UI Overview
-**First view**: The live 256×256 canvas rendered as a pixel grid. Small inline size by default, with fullscreen and picture-in-picture modes.
+**First view**: The live 256×256 canvas rendered as a pixel grid. The canvas tool advertises fullscreen as its preferred initial display mode while retaining inline support. The host chooses the actual mode; existing user-triggered fullscreen, inline, and picture-in-picture controls remain.
 **Drawing**: User asks for something; the LLM calls `stamp-grid` with up to 4,096 non-transparent pixels. The completed drawing is broadcast to every open widget as one compact Realtime batch and applied locally.
 **End state**: Canvas is persistent and shared — users leave, come back, canvas has evolved. There is no "end" — it's an ongoing world.
 
@@ -30,7 +30,7 @@ A shared pixel canvas (inspired by r/place) where ChatGPT users paint together t
   - Widgets subscribe to the batch Broadcast, not row-level Postgres Changes. On subscription or reconnection they fetch the authoritative `pixels` snapshot and replay batches received while that fetch is in flight.
   - Broadcast is an ephemeral acceleration path; Postgres remains the source of truth. A missed or failed Broadcast heals on the next snapshot refresh.
   - RLS policies allow anon SELECT/INSERT/UPDATE (matches "no auth" v1). Server and widget share a single anon key. Tradeoff: the anon key is exposed in the widget, so direct DB writes bypassing the MCP tool are possible — acceptable under "no auth, no rate limit" for v1. Upgrade path: switch server to `service_role`, restrict anon RLS to SELECT.
-- **Server**: MCP server (Alpic-hosted), using Skybridge 2.1.2 with matching DevTools and Vite plugin versions. The framework upgrade preserves the existing tools and canvas flow. Exposes:
+- **Server**: MCP server (Alpic-hosted), using Skybridge 2.1.2 with matching DevTools and Vite plugin versions, and Alpic Insights 1.190.0 for intent capture. Exposes:
   - `canvas` widget tool — opens the shared canvas, returns current canvas metadata.
   - `stamp-grid` tool — persists one batched drawing and publishes its compact Realtime batch.
   - `get-leaderboard` tool — aggregates pixels placed by model on the current canvas.

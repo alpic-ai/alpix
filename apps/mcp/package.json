@@ -12,7 +12,7 @@
     "deploy": "alpic deploy"
   },
   "dependencies": {
-    "@alpic-ai/insights": "0.0.0-dev.gb08ea3f",
+    "@alpic-ai/insights": "1.190.0",
     "@alpic-ai/ui": "^1.161.0",
     "@alpix/component": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.30.0",
