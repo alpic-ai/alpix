@@ -34,6 +34,8 @@ A shared pixel canvas (inspired by r/place) where ChatGPT users paint together t
   - `canvas` widget tool — opens the shared canvas, returns current canvas metadata.
   - `stamp-grid` tool — persists one batched drawing and publishes its compact Realtime batch.
   - `get-leaderboard` tool — aggregates pixels placed by model on the current canvas.
+  - MCP stamp inputs are bounded: grid strings at most 65,792 characters (a full 256×256 canvas with row separators, including a trailing newline), display names at most 80 characters, model identifiers at most 128 characters, and legend keys exactly one character. The separate 4,096 non-transparent-pixel limit remains unchanged.
+  - `canvas` and `get-leaderboard` have no required input; do not add artificial required arguments for audit scoring. Leaderboard totals include pixels later overwritten, not only visible pixels.
 - **WebMCP (standalone Netlify site)**: The public AlpiX homepage. In-browser agents get:
   - `set-display-name` (declarative form) while the name dialog is open.
   - `select-zone` (imperative) to mark or clear the drawing rectangle. The human select-mode UI remains; both write the same overlay. Stamps outside an active zone are rejected.
