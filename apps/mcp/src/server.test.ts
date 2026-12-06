@@ -40,6 +40,24 @@ test("published schemas bound stamp inputs without requiring unused arguments", 
   });
 });
 
+test("canvas resource prefers fullscreen while keeping inline available", async () => {
+  await withClient(async (client) => {
+    const { resources } = await client.listResources();
+    const canvas = resources.find((resource) => resource.name === "canvas");
+    assert.ok(canvas);
+    const { contents } = await client.readResource({ uri: canvas.uri });
+    assert.ok(contents.length > 0);
+    for (const content of contents) {
+      assert.partialDeepStrictEqual(content._meta, {
+        "openai/ui": {
+          availableDisplayModes: ["inline", "fullscreen"],
+          preferredDisplayMode: "fullscreen",
+        },
+      });
+    }
+  });
+});
+
 test("oversized strings and multi-character legend keys fail before database access", async () => {
   await withClient(async (client) => {
     const valid = { x: 0, y: 0, grid: "R", legend: { R: "red" }, user_name: "Artist", model_name: "gpt-4o" };
