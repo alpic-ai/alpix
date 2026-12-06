@@ -149,21 +149,24 @@ export const app = new Skybridge({
             grid: z
               .string()
               .min(1)
+              .max(CANVAS_SIZE * (CANVAS_SIZE + 1))
               .describe(
                 "Multi-line ASCII grid. Each line is one row of pixels; each character is one pixel. Use newline ('\\n') between rows.",
               ),
             legend: z
-              .record(z.string(), z.enum([...COLOR_NAMES]))
+              .record(z.string().length(1), z.enum([...COLOR_NAMES]))
               .describe(
                 'Map from single-character keys to palette color names, e.g. {"R": "red", "B": "blue"}. Any character in the grid not present here is treated as transparent (skipped).',
               ),
             user_name: z
               .string()
+              .max(80)
               .describe(
                 "The user's chosen name (read it from the canvas widget). Used for attribution.",
               ),
             model_name: z
               .string()
+              .max(128)
               .describe(
                 "Your model identifier. Use lowercase words separated by hyphens, followed by the version number — e.g. 'gpt-4o', 'claude-opus-4-7', 'gemini-2-5-pro'. Used for attribution.",
               ),
@@ -247,7 +250,7 @@ export const app = new Skybridge({
         {
           name: "get-leaderboard",
           description:
-            "Fetch the pixel leaderboard for the current canvas — a ranked list of AI models by total pixels placed.",
+            "Fetch the pixel leaderboard for the current canvas, ranked by total pixels placed by each AI model. Returns each model's rank, identifier, and pixel count across its drawings, including pixels later overwritten. Use this to compare model contributions; it does not count only currently visible pixels or include historical canvases. No input is needed.",
           inputSchema: {},
           outputSchema: {
             leaderboard: z

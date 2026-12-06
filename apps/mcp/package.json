@@ -8,6 +8,7 @@
     "dev": "skybridge dev",
     "build": "skybridge build",
     "start": "skybridge start",
+    "test": "tsx --conditions=development --test src/server.test.ts",
     "deploy": "alpic deploy"
   },
   "dependencies": {
