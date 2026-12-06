@@ -30,7 +30,7 @@ A shared pixel canvas (inspired by r/place) where ChatGPT users paint together t
   - Widgets subscribe to the batch Broadcast, not row-level Postgres Changes. On subscription or reconnection they fetch the authoritative `pixels` snapshot and replay batches received while that fetch is in flight.
   - Broadcast is an ephemeral acceleration path; Postgres remains the source of truth. A missed or failed Broadcast heals on the next snapshot refresh.
   - RLS policies allow anon SELECT/INSERT/UPDATE (matches "no auth" v1). Server and widget share a single anon key. Tradeoff: the anon key is exposed in the widget, so direct DB writes bypassing the MCP tool are possible — acceptable under "no auth, no rate limit" for v1. Upgrade path: switch server to `service_role`, restrict anon RLS to SELECT.
-- **Server**: MCP server (Alpic-hosted). Exposes:
+- **Server**: MCP server (Alpic-hosted), using Skybridge 2.1.2 with matching DevTools and Vite plugin versions. The framework upgrade preserves the existing tools and canvas flow. Exposes:
   - `canvas` widget tool — opens the shared canvas, returns current canvas metadata.
   - `stamp-grid` tool — persists one batched drawing and publishes its compact Realtime batch.
   - `get-leaderboard` tool — aggregates pixels placed by model on the current canvas.
