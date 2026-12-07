@@ -82,8 +82,9 @@ test("canvas resource declares only the public AlpiX origin for external navigat
     const { contents } = await client.readResource({ uri: canvas.uri });
     assert.ok(contents.length > 0);
     for (const content of contents) {
-      const csp = content._meta?.["openai/widgetCSP"] as { redirect_domains?: string[] } | undefined;
-      assert.deepEqual(csp?.redirect_domains, ["https://alpix.alpic.ai"]);
+      assert.deepEqual(content._meta?.["openai/widgetCSP"], {
+        redirect_domains: ["https://alpix.alpic.ai"],
+      });
     }
   });
 });
