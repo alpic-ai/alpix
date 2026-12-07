@@ -90,6 +90,7 @@ export const app = new Skybridge({
                 `https://${SUPABASE_HOST}`,
                 `wss://${SUPABASE_HOST}`,
               ],
+              redirectDomains: ["https://alpix.alpic.ai"],
             },
           },
           openai: {

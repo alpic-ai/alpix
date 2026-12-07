@@ -74,6 +74,20 @@ test("oversized strings and multi-character legend keys fail before database acc
   });
 });
 
+test("canvas resource allows external navigation only to the public AlpiX homepage", async () => {
+  await withClient(async (client) => {
+    const { resources } = await client.listResources();
+    const canvas = resources.find((resource) => resource.name === "canvas");
+    assert.ok(canvas);
+    const { contents } = await client.readResource({ uri: canvas.uri });
+    assert.ok(contents.length > 0);
+    for (const content of contents) {
+      const csp = content._meta?.["openai/widgetCSP"] as { redirect_domains?: string[] } | undefined;
+      assert.deepEqual(csp?.redirect_domains, ["https://alpix.alpic.ai"]);
+    }
+  });
+});
+
 test("accepts the maximum grid and name lengths without changing the pixel budget", async () => {
   await withClient(async (client) => {
     const result = await client.callTool({
