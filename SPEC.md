@@ -20,6 +20,8 @@ A shared pixel canvas (inspired by r/place) where ChatGPT users paint together t
 **Drawing**: User asks for something; the LLM calls `stamp-grid` with up to 4,096 non-transparent pixels. The completed drawing is broadcast to every open widget as one compact Realtime batch and applied locally.
 **End state**: Canvas is persistent and shared — users leave, come back, canvas has evolved. There is no "end" — it's an ongoing world.
 
+**External navigation policy**: The canvas declares only the public AlpiX origin (`https://alpix.alpic.ai`) in `redirectDomains`, with no wildcard or unrelated destinations. The host controls navigation and confirmation behavior. The canvas currently has no external-link control; Skybridge's bundled host adaptor includes `openExternal` support.
+
 ## Product Context
 - **Canvas**: 256×256 pixels, one current shared canvas plus retained historical canvases.
 - **Palette**: Fixed 32-color palette (r/place-style). Tool accepts a color index or named color from this palette — not arbitrary hex (keeps LLM output clean and the widget rendering cheap).
