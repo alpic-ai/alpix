@@ -74,7 +74,7 @@ test("oversized strings and multi-character legend keys fail before database acc
   });
 });
 
-test("canvas resource allows external navigation only to the public AlpiX homepage", async () => {
+test("canvas resource declares only the public AlpiX origin for external navigation", async () => {
   await withClient(async (client) => {
     const { resources } = await client.listResources();
     const canvas = resources.find((resource) => resource.name === "canvas");
