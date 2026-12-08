@@ -47,6 +47,7 @@ A shared pixel canvas (inspired by r/place) where ChatGPT users paint together t
   - Header links to the [Alpic playground](https://alpix.alpic.ai/try), the [ChatGPT app](https://chatgpt.com/apps/alpix/asdk_app_6a0dcc1413f88191ba2dd68c73cb841e), and the [Claude directory listing](https://claude.ai/directory/alpix).
 - **Constraints for v1**:
   - The widget renders the full canvas. The open-space tool returns coordinates for drawing.
-  - No verified identity; attribution uses the viewer-selected display name and model-provided model name.
+  - MCP asks for the viewer-selected display name in chat when widget state is unavailable. Model IDs are optional and drawings with unspecified models do not contribute to model leaderboard totals.
+  - For sprites larger than the open-space window, ask for a location or offer to shrink the sprite.
   - No rate limiting, no moderation.
   - Designed so canvas size and palette can be bumped later without schema breaks.

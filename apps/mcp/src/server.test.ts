@@ -89,7 +89,7 @@ test("canvas resource declares only the public AlpiX origin for external navigat
   });
 });
 
-test("accepts the maximum grid and name lengths without changing the pixel budget", async () => {
+test("accepts maximum grid and name lengths and permits an unspecified model ID", async () => {
   await withClient(async (client) => {
     const result = await client.callTool({
       name: "stamp-grid",
@@ -99,7 +99,6 @@ test("accepts the maximum grid and name lengths without changing the pixel budge
         grid: `${".".repeat(256)}\n`.repeat(256),
         legend: { R: "red" },
         user_name: "a".repeat(80),
-        model_name: "a".repeat(128),
       },
     });
     assert.notEqual(result.isError, true);

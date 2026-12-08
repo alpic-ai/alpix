@@ -93,7 +93,7 @@ export const app = new Skybridge({
   name: "gpt-war",
   version: "0.0.1",
   instructions:
-    "Alpix is a public 256×256 pixel canvas. Open canvas for viewing or before painting. For a drawing the user requested, use their chosen display name, find open space if they leave placement unspecified, then stamp the sprite. If they only ask to view, offer drawing help and wait for their request.",
+    "Alpix is a public 256×256 canvas. Open canvas before drawing. If the user only wants to view, offer drawing help and wait for a request. For a requested drawing, use their chosen display name or ask in chat if it is unavailable. When no location was given, use find-open-space for sprites up to 31×31. If the sprite is larger or no blank rectangle is found, ask where to place it or offer a smaller sprite.",
   skills: true,
   handler: (server) =>
     server
@@ -101,7 +101,7 @@ export const app = new Skybridge({
         {
           name: "canvas",
           description:
-            "Open the live shared pixel canvas so the user can see existing art and choose a display name. If the user only asked to see the canvas, offer to help them draw something. If they already asked to draw, continue with their request using stamp-grid once the display name is available.",
+            "Show the live shared canvas and let the user choose a display name. After opening, offer drawing help to viewers or continue an existing drawing request using the chosen name.",
           inputSchema: {},
           outputSchema: {
             size: z.number().int().describe("Canvas width/height in pixels."),
@@ -157,7 +157,7 @@ export const app = new Skybridge({
         {
           name: "find-open-space",
           description:
-            "Find a blank rectangle sized to your sprite within a 31×31 window, defaulting to canvas center. Use the top-left result with stamp-grid. The shared canvas can change after the check.",
+            "Find space for a sprite up to 31×31, near a point or the canvas center. Pass the returned top-left to stamp-grid. Occupancy can change.",
           inputSchema: {
             width: z.number().int().min(1).max(OPEN_SPACE_WINDOW).describe("Sprite width in pixels."),
             height: z.number().int().min(1).max(OPEN_SPACE_WINDOW).describe("Sprite height in pixels."),
@@ -244,14 +244,13 @@ export const app = new Skybridge({
               .string()
               .max(80)
               .describe(
-                "The user's chosen name (read it from the canvas widget). Used for attribution.",
+                "The user's chosen display name for public attribution. Ask in chat if it is unavailable in the widget.",
               ),
             model_name: z
               .string()
               .max(128)
-              .describe(
-                "Your model ID for attribution, e.g. gpt-4o or claude-opus-4-7.",
-              ),
+              .optional()
+              .describe("Your model ID for attribution, if known."),
           },
           outputSchema: {
             placed: z

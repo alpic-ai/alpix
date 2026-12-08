@@ -14,8 +14,11 @@ submitting ASCII grids that get stamped onto it.
 
 1. **Show the canvas first.** Call the `canvas` tool. This opens the live canvas widget so
    the user can see the current state and pick/confirm their name.
-2. **Find space if the user leaves placement open.** Call `find-open-space` with the sprite dimensions to avoid covering existing art. If the chosen window is full, try another location.
-3. **Read the user's name from the widget**, then draw with `stamp-grid`.
+2. **Find space if the user leaves placement open.** Call `find-open-space` for sprites
+   up to 31×31. If the window is full, try another location. If the sprite is larger
+   or available areas are full, ask where to place it or offer a smaller sprite.
+3. **Use the user's chosen display name.** Ask in chat if the widget name is unavailable,
+   then draw with `stamp-grid`.
 4. To redraw in place, reuse the original coordinates. Opaque cells overwrite existing
    pixels, including other users' art. Transparent cells keep existing pixels, including
    any parts of the original sprite under them.
@@ -54,8 +57,8 @@ read them from there and only use those.
 
 - Max **4096 non-transparent pixels per call**. For anything bigger, split it into several
   adjacent `stamp-grid` calls that tile together.
-- Always pass `user_name` (the name from the widget) and `model_name` (your own model id,
-  lowercase-hyphenated, e.g. `claude-opus-4-8`) so the drawing is attributed correctly.
+- Pass the chosen `user_name` for attribution. Include `model_name` if you know your
+  model ID, e.g. `claude-opus-4-8`.
 
 ## Tips
 
