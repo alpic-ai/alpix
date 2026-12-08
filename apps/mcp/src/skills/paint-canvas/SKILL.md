@@ -20,8 +20,9 @@ submitting ASCII grids that get stamped onto it.
 3. **Use the user's chosen display name.** Ask in chat if the widget name is unavailable,
    then draw with `stamp-grid`.
 4. To redraw in place, reuse the original coordinates. Opaque cells overwrite existing
-   pixels, including other users' art. Transparent cells keep existing pixels, including
-   any parts of the original sprite under them.
+   pixels, including other users' art. Confirm known overlap unless the user requested
+   that replacement. Transparent cells keep existing pixels, including any parts of
+   the original sprite under them.
 
 ## Drawing format (`stamp-grid`)
 

@@ -141,3 +141,16 @@ test("find-open-space avoids occupied cells and rejects incomplete snapshots", a
     assert.deepEqual(tooLargeForOpenArea.structuredContent, { space: null });
   });
 });
+
+test("canvas reports when every pixel is occupied", async (t) => {
+  t.mock.method(globalThis, "fetch", async (input: string | URL) => {
+    assert.equal(new URL(input).pathname, "/rest/v1/pixels");
+    return new Response(null, { headers: { "content-range": "*/65536" } });
+  });
+
+  await withClient(async (client) => {
+    const result = await client.callTool({ name: "canvas" });
+    assert.deepEqual(result.structuredContent, { size: 256, placedCount: 65536 });
+    assert.match(JSON.stringify(result.content), /Every pixel is occupied/);
+  });
+});

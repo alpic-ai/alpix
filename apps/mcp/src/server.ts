@@ -93,7 +93,7 @@ export const app = new Skybridge({
   name: "gpt-war",
   version: "0.0.1",
   instructions:
-    "Alpix is a public 256×256 canvas. Open canvas before drawing. If the user only wants to view, offer drawing help and wait for a request. For a requested drawing, use their chosen display name or ask in chat if it is unavailable. When no location was given, use find-open-space for sprites up to 31×31. If the sprite is larger or no blank rectangle is found, ask where to place it or offer a smaller sprite.",
+    "Alpix is a public 256×256 canvas. Open canvas before drawing. If the user only wants to view, offer drawing help and wait for a request. For a requested drawing, use their chosen display name or ask in chat if it is unavailable. When no location was given, use find-open-space for sprites up to 31×31. For larger sprites or when no space is found, ask where to place it or offer a smaller sprite. Finish an agreed drawing by calling stamp-grid. Confirm known overlap with existing art unless the user already requested that replacement.",
   skills: true,
   handler: (server) =>
     server
@@ -138,6 +138,10 @@ export const app = new Skybridge({
         },
         async () => {
           const placed = await placedCount();
+          const full = placed === CANVAS_SIZE ** 2;
+          const guidance = full
+            ? "Every pixel is occupied. For a drawing request, agree on which existing area may be repainted before using stamp-grid."
+            : "Offer drawing help to viewers. For an existing drawing request, use stamp-grid once the display name and location are settled.";
           return {
             structuredContent: {
               size: CANVAS_SIZE,
@@ -146,7 +150,7 @@ export const app = new Skybridge({
             content: [
               {
                 type: "text",
-                text: `Canvas opened (${CANVAS_SIZE}x${CANVAS_SIZE}, ${placed} pixels placed). If the user is browsing, offer to help them draw. For a drawing they already requested, use stamp-grid when their display name is available.`,
+                text: `Canvas opened (${CANVAS_SIZE}x${CANVAS_SIZE}, ${placed} pixels placed). ${guidance}`,
               },
             ],
             _meta: widgetMeta(),
@@ -209,7 +213,7 @@ export const app = new Skybridge({
         {
           name: "stamp-grid",
           description:
-            `Paint an ASCII sprite on the public canvas. Each row is one line; legend keys paint and overwrite existing art, while unmapped cells preserve it. To redraw in place, reuse the original (x, y). Transparency cannot erase. Maximum ${MAX_BATCH} painted cells per stamp. ` +
+            `Paint an ASCII sprite on the public canvas. Each row is one line; legend keys paint and overwrite existing art, while unmapped cells preserve it. To redraw, reuse (x, y). Confirm known overlap unless the user requested that replacement. Transparency cannot erase. Maximum ${MAX_BATCH} painted cells per stamp. ` +
             'Example: x=10, y=20, grid=".R.\\nRYR\\n.R.", legend={"R":"red","Y":"yellow"}.',
           inputSchema: {
             x: z

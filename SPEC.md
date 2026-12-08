@@ -48,6 +48,6 @@ A shared pixel canvas (inspired by r/place) where ChatGPT users paint together t
 - **Constraints for v1**:
   - The widget renders the full canvas. The open-space tool returns coordinates for drawing.
   - MCP asks for the viewer-selected display name in chat when widget state is unavailable. Model IDs are optional and drawings with unspecified models do not contribute to model leaderboard totals.
-  - For sprites larger than the open-space window, ask for a location or offer to shrink the sprite.
+  - For sprites larger than the open-space window, ask for a location or offer a smaller sprite. When the board is full, the canvas result says so. Confirm known overlap before painting unless the user requested that replacement.
   - No rate limiting, no moderation.
   - Designed so canvas size and palette can be bumped later without schema breaks.
