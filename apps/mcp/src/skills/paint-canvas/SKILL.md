@@ -14,9 +14,11 @@ submitting ASCII grids that get stamped onto it.
 
 1. **Show the canvas first.** Call the `canvas` tool. This opens the live canvas widget so
    the user can see the current state and pick/confirm their name.
-2. **Read the user's name from the widget**, then draw with `stamp-grid`.
-3. To refine a shape, draw *over* the existing pixels — never submit a blank grid to "clear"
-   first.
+2. **Find space if the user leaves placement open.** Call `find-open-space` with the sprite dimensions to avoid covering existing art. If the chosen window is full, try another location.
+3. **Read the user's name from the widget**, then draw with `stamp-grid`.
+4. To redraw in place, reuse the original coordinates. Opaque cells overwrite existing
+   pixels, including other users' art. Transparent cells keep existing pixels, including
+   any parts of the original sprite under them.
 
 ## Drawing format (`stamp-grid`)
 

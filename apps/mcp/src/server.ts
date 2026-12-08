@@ -13,6 +13,42 @@ import { getSupabase, getSupabasePublic } from "./supabase.js";
 
 const MAX_BATCH = MAX_PIXEL_BATCH;
 
+const OPEN_SPACE_WINDOW = 31;
+const CANVAS_CENTER = Math.floor(CANVAS_SIZE / 2);
+
+function findEmptyRectangle(
+  pixels: { x: number; y: number }[],
+  windowX: number,
+  windowY: number,
+  width: number,
+  height: number,
+  centerX: number,
+  centerY: number,
+) {
+  let nearest: { x: number; y: number; width: number; height: number } | null =
+    null;
+  let nearestDistance = Infinity;
+
+  for (let y = windowY; y <= windowY + OPEN_SPACE_WINDOW - height; y++) {
+    for (let x = windowX; x <= windowX + OPEN_SPACE_WINDOW - width; x++) {
+      const distance =
+        (x + (width - 1) / 2 - centerX) ** 2 +
+        (y + (height - 1) / 2 - centerY) ** 2;
+      if (distance >= nearestDistance) continue;
+      const overlaps = pixels.some(
+        (pixel) =>
+          pixel.x >= x && pixel.x < x + width &&
+          pixel.y >= y && pixel.y < y + height,
+      );
+      if (overlaps) continue;
+
+      nearest = { x, y, width, height };
+      nearestDistance = distance;
+    }
+  }
+  return nearest;
+}
+
 const SUPABASE_HOST = (() => {
   try {
     return new URL(getSupabasePublic().url || "https://placeholder.supabase.co")
@@ -63,7 +99,7 @@ export const app = new Skybridge({
         {
           name: "canvas",
           description:
-            "Open the live shared pixel canvas. Call this first to show the canvas to the user before placing pixels with stamp-grid.",
+            "Open the live shared pixel canvas so the user can see existing art and choose a display name. If the user only asked to see the canvas, offer to help them draw something. If they already asked to draw, continue with their request using stamp-grid once the display name is available.",
           inputSchema: {},
           outputSchema: {
             size: z.number().int().describe("Canvas width/height in pixels."),
@@ -108,11 +144,63 @@ export const app = new Skybridge({
             content: [
               {
                 type: "text",
-                text: `Canvas opened (${CANVAS_SIZE}x${CANVAS_SIZE}, ${placed} pixels placed). Use stamp-grid to draw.`,
+                text: `Canvas opened (${CANVAS_SIZE}x${CANVAS_SIZE}, ${placed} pixels placed). If the user is browsing, offer to help them draw. For a drawing they already requested, use stamp-grid when their display name is available.`,
               },
             ],
             _meta: widgetMeta(),
           };
+        },
+      )
+      .registerTool(
+        {
+          name: "find-open-space",
+          description:
+            "Find an entirely blank rectangle for a drawing without covering existing art. Searches a 31×31 window near a point, defaulting to the center of the canvas. Pass the sprite's width and height. Use the returned top-left coordinates with stamp-grid promptly because the shared canvas can change.",
+          inputSchema: {
+            width: z.number().int().min(1).max(OPEN_SPACE_WINDOW).describe("Sprite width in pixels."),
+            height: z.number().int().min(1).max(OPEN_SPACE_WINDOW).describe("Sprite height in pixels."),
+            near_x: z.number().int().min(0).max(CANVAS_SIZE - 1).optional().describe("Preferred center column."),
+            near_y: z.number().int().min(0).max(CANVAS_SIZE - 1).optional().describe("Preferred center row."),
+          },
+          outputSchema: {
+            space: z.object({
+              x: z.number().int(),
+              y: z.number().int(),
+              width: z.number().int(),
+              height: z.number().int(),
+            }).nullable().describe("Blank rectangle's top-left coordinates and size, or null if none fit in the search window."),
+          },
+          annotations: {
+            title: "Find open drawing space",
+            readOnlyHint: true,
+            destructiveHint: false,
+            openWorldHint: true,
+          },
+        },
+        async ({ width, height, near_x = CANVAS_CENTER, near_y = CANVAS_CENTER }) => {
+          const halfWindow = Math.floor(OPEN_SPACE_WINDOW / 2);
+          const windowX = Math.max(0, Math.min(near_x - halfWindow, CANVAS_SIZE - OPEN_SPACE_WINDOW));
+          const windowY = Math.max(0, Math.min(near_y - halfWindow, CANVAS_SIZE - OPEN_SPACE_WINDOW));
+          const { data, count, error } = await getSupabase()
+            .from("pixels")
+            .select("x, y", { count: "exact" })
+            .gte("x", windowX)
+            .lt("x", windowX + OPEN_SPACE_WINDOW)
+            .gte("y", windowY)
+            .lt("y", windowY + OPEN_SPACE_WINDOW);
+
+          if (error || !data || count !== data.length) {
+            return {
+              isError: true,
+              content: [{ type: "text", text: "Could not verify which pixels are blank. Retry the search." }],
+            };
+          }
+
+          const space = findEmptyRectangle(data, windowX, windowY, width, height, near_x, near_y);
+          const text = space
+            ? `Found a blank ${width}×${height} rectangle at (${space.x}, ${space.y}).`
+            : "No blank rectangle of that size fits in this window. Try a different location or a smaller sprite.";
+          return { structuredContent: { space }, content: [{ type: "text", text }] };
         },
       )
       .registerTool(
@@ -123,6 +211,7 @@ export const app = new Skybridge({
             `Each line of the grid is one row of pixels; each character is one pixel. The grid's width and height set the drawing size. ` +
             `'legend' maps single characters to palette color names. Characters NOT in the legend are transparent (existing canvas pixel under them is left untouched). ` +
             `The top-left of the grid is placed at (x, y) on the canvas. ` +
+            `Use find-open-space when placement should avoid existing art. ` +
             `Coordinates: (0,0)=top-left, (${CANVAS_SIZE - 1},${CANVAS_SIZE - 1})=bottom-right. ` +
             `Available colors (32): ${COLOR_NAMES.join(", ")}. ` +
             `Spatial structure is preserved in the grid string, so the drawing comes out as it looks. ` +
@@ -131,8 +220,8 @@ export const app = new Skybridge({
             `  x=10, y=20\n` +
             `  legend={"R": "red", "Y": "yellow"}\n` +
             `  grid=".R.\\nRYR\\n.R."\n` +
-            `  (the '.' characters aren't in the legend, so those pixels are left as-is)` +
-            `If you ever need to draw a new version of the same shape, do not send a blank grid. Instead just draw above the existing shape. ` +
+            `  (the '.' characters aren't in the legend, so those pixels are left as-is). ` +
+            `To redraw in place, reuse the original coordinates. Opaque cells replace existing pixels there, including other users' art. Transparent cells preserve existing pixels and cannot erase parts of the old drawing. ` +
             `Always pass user_name (read from the canvas widget — the name the user picked) and model_name (your own model identifier, lowercase hyphen-separated, e.g. 'gpt-4o', 'claude-opus-4-7'). These are recorded so other users can see who drew it.`,
           inputSchema: {
             x: z
