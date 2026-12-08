@@ -24,7 +24,8 @@ submitting ASCII grids that get stamped onto it.
 
 You describe a sprite as a multi-line ASCII grid, one character per pixel:
 
-- Each line is a row; each character is a pixel.
+- Each line is a row and each character is a pixel. The longest row sets the width,
+  shorter rows are padded with transparency, and one trailing newline is ignored.
 - `legend` maps single characters to palette color names.
 - Any character **not** in the legend is transparent — the canvas pixel underneath is left
   untouched. Use `.` (or any spare char) for transparency.
@@ -46,7 +47,7 @@ grid=".R.\nRYR\n.R."
 ## Palette (32 colors)
 
 Use exact color names from the palette in the `legend`, e.g. `red`, `blue`, `yellow`,
-`green`, `black`, `white`. The `stamp-grid` tool description lists all 32 available names —
+`green`, `black`, `white`. The `stamp-grid` legend schema lists all 32 available names —
 read them from there and only use those.
 
 ## Limits

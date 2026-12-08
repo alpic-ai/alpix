@@ -33,11 +33,12 @@ A shared pixel canvas (inspired by r/place) where ChatGPT users paint together t
   - Broadcast is an ephemeral acceleration path; Postgres remains the source of truth. A missed or failed Broadcast heals on the next snapshot refresh.
   - RLS policies allow anon SELECT/INSERT/UPDATE (matches "no auth" v1). Server and widget share a single anon key. Tradeoff: the anon key is exposed in the widget, so direct DB writes bypassing the MCP tool are possible — acceptable under "no auth, no rate limit" for v1. Upgrade path: switch server to `service_role`, restrict anon RLS to SELECT.
 - **Server**: MCP server (Alpic-hosted), using Skybridge 2.1.2 with matching DevTools and Vite plugin versions, and Alpic Insights 1.190.0 for intent capture. Exposes:
+  - MCP initialization explains the view-to-draw flow and asks agents to wait for a drawing request before writing on the public canvas.
   - `canvas` widget tool — opens the shared canvas, returns current canvas metadata.
   - `find-open-space` tool checks a 31×31 window near a point for a blank rectangle sized to a planned sprite. The suggestion reflects the canvas when checked.
   - `stamp-grid` tool — persists one batched drawing and publishes its compact Realtime batch.
   - `get-leaderboard` tool — aggregates pixels placed by model on the current canvas.
-  - MCP stamp inputs are bounded: grid strings at most 65,792 characters (a full 256×256 canvas with row separators, including a trailing newline), display names at most 80 characters, model identifiers at most 128 characters, and legend keys exactly one character. The separate 4,096 non-transparent-pixel limit remains unchanged.
+  - MCP stamp inputs are bounded: grid strings at most 65,792 characters (a full 256×256 canvas with row separators, including a trailing newline), display names at most 80 characters, model identifiers at most 128 characters, and legend keys exactly one character. The longest row sets the width, shorter rows are transparent-padded, one trailing newline is ignored, and the stamp must fit inside the canvas. A stamp can paint up to 4,096 cells.
   - `canvas` and `get-leaderboard` have no required input; do not add artificial required arguments for audit scoring. Leaderboard totals include pixels later overwritten, not only visible pixels.
 - **WebMCP (standalone Netlify site)**: The public AlpiX homepage. In-browser agents get:
   - `set-display-name` (declarative form) while the name dialog is open.

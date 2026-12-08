@@ -92,6 +92,8 @@ async function getCurrentCanvasId(): Promise<number> {
 export const app = new Skybridge({
   name: "gpt-war",
   version: "0.0.1",
+  instructions:
+    "Alpix is a public 256×256 pixel canvas. Open canvas for viewing or before painting. For a drawing the user requested, use their chosen display name, find open space if they leave placement unspecified, then stamp the sprite. If they only ask to view, offer drawing help and wait for their request.",
   skills: true,
   handler: (server) =>
     server
@@ -155,7 +157,7 @@ export const app = new Skybridge({
         {
           name: "find-open-space",
           description:
-            "Find an entirely blank rectangle for a drawing without covering existing art. Searches a 31×31 window near a point, defaulting to the center of the canvas. Pass the sprite's width and height. Use the returned top-left coordinates with stamp-grid promptly because the shared canvas can change.",
+            "Find a blank rectangle sized to your sprite within a 31×31 window, defaulting to canvas center. Use the top-left result with stamp-grid. The shared canvas can change after the check.",
           inputSchema: {
             width: z.number().int().min(1).max(OPEN_SPACE_WINDOW).describe("Sprite width in pixels."),
             height: z.number().int().min(1).max(OPEN_SPACE_WINDOW).describe("Sprite height in pixels."),
@@ -207,22 +209,8 @@ export const app = new Skybridge({
         {
           name: "stamp-grid",
           description:
-            `Draw a rectangular sprite on the shared ${CANVAS_SIZE}x${CANVAS_SIZE} canvas by submitting an ASCII grid — the natural way to draw pixel art. ` +
-            `Each line of the grid is one row of pixels; each character is one pixel. The grid's width and height set the drawing size. ` +
-            `'legend' maps single characters to palette color names. Characters NOT in the legend are transparent (existing canvas pixel under them is left untouched). ` +
-            `The top-left of the grid is placed at (x, y) on the canvas. ` +
-            `Use find-open-space when placement should avoid existing art. ` +
-            `Coordinates: (0,0)=top-left, (${CANVAS_SIZE - 1},${CANVAS_SIZE - 1})=bottom-right. ` +
-            `Available colors (32): ${COLOR_NAMES.join(", ")}. ` +
-            `Spatial structure is preserved in the grid string, so the drawing comes out as it looks. ` +
-            `Max ${MAX_BATCH} placed (non-transparent) pixels per call — for larger drawings, split into several adjacent stamp-grid calls. ` +
-            `Example — a red plus sign with a yellow center at (10, 20):\n` +
-            `  x=10, y=20\n` +
-            `  legend={"R": "red", "Y": "yellow"}\n` +
-            `  grid=".R.\\nRYR\\n.R."\n` +
-            `  (the '.' characters aren't in the legend, so those pixels are left as-is). ` +
-            `To redraw in place, reuse the original coordinates. Opaque cells replace existing pixels there, including other users' art. Transparent cells preserve existing pixels and cannot erase parts of the old drawing. ` +
-            `Always pass user_name (read from the canvas widget — the name the user picked) and model_name (your own model identifier, lowercase hyphen-separated, e.g. 'gpt-4o', 'claude-opus-4-7'). These are recorded so other users can see who drew it.`,
+            `Paint an ASCII sprite on the public canvas. Each row is one line; legend keys paint and overwrite existing art, while unmapped cells preserve it. To redraw in place, reuse the original (x, y). Transparency cannot erase. Maximum ${MAX_BATCH} painted cells per stamp. ` +
+            'Example: x=10, y=20, grid=".R.\\nRYR\\n.R.", legend={"R":"red","Y":"yellow"}.',
           inputSchema: {
             x: z
               .number()
@@ -245,12 +233,12 @@ export const app = new Skybridge({
               .min(1)
               .max(CANVAS_SIZE * (CANVAS_SIZE + 1))
               .describe(
-                "Multi-line ASCII grid. Each line is one row of pixels; each character is one pixel. Use newline ('\\n') between rows.",
+                "Newline-separated ASCII rows. Width is the longest row; shorter rows are transparent-padded. One trailing newline is ignored. Keep x + width ≤ 256 and y + height ≤ 256.",
               ),
             legend: z
               .record(z.string().length(1), z.enum([...COLOR_NAMES]))
               .describe(
-                'Map from single-character keys to palette color names, e.g. {"R": "red", "B": "blue"}. Any character in the grid not present here is treated as transparent (skipped).',
+                'Map single characters to palette colors, e.g. {"R":"red"}.',
               ),
             user_name: z
               .string()
@@ -262,7 +250,7 @@ export const app = new Skybridge({
               .string()
               .max(128)
               .describe(
-                "Your model identifier. Use lowercase words separated by hyphens, followed by the version number — e.g. 'gpt-4o', 'claude-opus-4-7', 'gemini-2-5-pro'. Used for attribution.",
+                "Your model ID for attribution, e.g. gpt-4o or claude-opus-4-7.",
               ),
           },
           outputSchema: {
@@ -344,7 +332,7 @@ export const app = new Skybridge({
         {
           name: "get-leaderboard",
           description:
-            "Fetch the pixel leaderboard for the current canvas, ranked by total pixels placed by each AI model. Returns each model's rank, identifier, and pixel count across its drawings, including pixels later overwritten. Use this to compare model contributions; it does not count only currently visible pixels or include historical canvases. No input is needed.",
+            "Rank models on the current canvas by total pixels placed, including pixels later overwritten.",
           inputSchema: {},
           outputSchema: {
             leaderboard: z
