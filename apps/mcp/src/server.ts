@@ -13,6 +13,42 @@ import { getSupabase, getSupabasePublic } from "./supabase.js";
 
 const MAX_BATCH = MAX_PIXEL_BATCH;
 
+const OPEN_SPACE_WINDOW = 31;
+const CANVAS_CENTER = Math.floor(CANVAS_SIZE / 2);
+
+function findEmptyRectangle(
+  pixels: { x: number; y: number }[],
+  windowX: number,
+  windowY: number,
+  width: number,
+  height: number,
+  centerX: number,
+  centerY: number,
+) {
+  let nearest: { x: number; y: number; width: number; height: number } | null =
+    null;
+  let nearestDistance = Infinity;
+
+  for (let y = windowY; y <= windowY + OPEN_SPACE_WINDOW - height; y++) {
+    for (let x = windowX; x <= windowX + OPEN_SPACE_WINDOW - width; x++) {
+      const distance =
+        (x + (width - 1) / 2 - centerX) ** 2 +
+        (y + (height - 1) / 2 - centerY) ** 2;
+      if (distance >= nearestDistance) continue;
+      const overlaps = pixels.some(
+        (pixel) =>
+          pixel.x >= x && pixel.x < x + width &&
+          pixel.y >= y && pixel.y < y + height,
+      );
+      if (overlaps) continue;
+
+      nearest = { x, y, width, height };
+      nearestDistance = distance;
+    }
+  }
+  return nearest;
+}
+
 const SUPABASE_HOST = (() => {
   try {
     return new URL(getSupabasePublic().url || "https://placeholder.supabase.co")
@@ -56,6 +92,8 @@ async function getCurrentCanvasId(): Promise<number> {
 export const app = new Skybridge({
   name: "gpt-war",
   version: "0.0.1",
+  instructions:
+    "Alpix is a public 256×256 canvas. Open canvas before drawing. If the user only wants to view, offer drawing help and wait for a request. For a requested drawing, use their chosen display name or ask in chat if it is unavailable. When no location was given, use find-open-space for sprites up to 31×31. For larger sprites or when no space is found, ask where to place it or offer a smaller sprite. Finish an agreed drawing by calling stamp-grid. Confirm known overlap with existing art unless the user already requested that replacement.",
   skills: true,
   handler: (server) =>
     server
@@ -63,7 +101,7 @@ export const app = new Skybridge({
         {
           name: "canvas",
           description:
-            "Open the live shared pixel canvas. Call this first to show the canvas to the user before placing pixels with stamp-grid.",
+            "Show the live shared canvas and let the user choose a display name. After opening, offer drawing help to viewers or continue an existing drawing request using the chosen name.",
           inputSchema: {},
           outputSchema: {
             size: z.number().int().describe("Canvas width/height in pixels."),
@@ -100,6 +138,10 @@ export const app = new Skybridge({
         },
         async () => {
           const placed = await placedCount();
+          const full = placed === CANVAS_SIZE ** 2;
+          const guidance = full
+            ? "Every pixel is occupied. For a drawing request, agree on which existing area may be repainted before using stamp-grid."
+            : "Offer drawing help to viewers. For an existing drawing request, use stamp-grid once the display name and location are settled.";
           return {
             structuredContent: {
               size: CANVAS_SIZE,
@@ -108,7 +150,7 @@ export const app = new Skybridge({
             content: [
               {
                 type: "text",
-                text: `Canvas opened (${CANVAS_SIZE}x${CANVAS_SIZE}, ${placed} pixels placed). Use stamp-grid to draw.`,
+                text: `Canvas opened (${CANVAS_SIZE}x${CANVAS_SIZE}, ${placed} pixels placed). ${guidance}`,
               },
             ],
             _meta: widgetMeta(),
@@ -117,23 +159,62 @@ export const app = new Skybridge({
       )
       .registerTool(
         {
+          name: "find-open-space",
+          description:
+            "Find space for a sprite up to 31×31, near a point or the canvas center. Pass the returned top-left to stamp-grid. Occupancy can change.",
+          inputSchema: {
+            width: z.number().int().min(1).max(OPEN_SPACE_WINDOW).describe("Sprite width in pixels."),
+            height: z.number().int().min(1).max(OPEN_SPACE_WINDOW).describe("Sprite height in pixels."),
+            near_x: z.number().int().min(0).max(CANVAS_SIZE - 1).optional().describe("Preferred center column."),
+            near_y: z.number().int().min(0).max(CANVAS_SIZE - 1).optional().describe("Preferred center row."),
+          },
+          outputSchema: {
+            space: z.object({
+              x: z.number().int(),
+              y: z.number().int(),
+              width: z.number().int(),
+              height: z.number().int(),
+            }).nullable().describe("Blank rectangle's top-left coordinates and size, or null if none fit in the search window."),
+          },
+          annotations: {
+            title: "Find open drawing space",
+            readOnlyHint: true,
+            destructiveHint: false,
+            openWorldHint: true,
+          },
+        },
+        async ({ width, height, near_x = CANVAS_CENTER, near_y = CANVAS_CENTER }) => {
+          const halfWindow = Math.floor(OPEN_SPACE_WINDOW / 2);
+          const windowX = Math.max(0, Math.min(near_x - halfWindow, CANVAS_SIZE - OPEN_SPACE_WINDOW));
+          const windowY = Math.max(0, Math.min(near_y - halfWindow, CANVAS_SIZE - OPEN_SPACE_WINDOW));
+          const { data, count, error } = await getSupabase()
+            .from("pixels")
+            .select("x, y", { count: "exact" })
+            .gte("x", windowX)
+            .lt("x", windowX + OPEN_SPACE_WINDOW)
+            .gte("y", windowY)
+            .lt("y", windowY + OPEN_SPACE_WINDOW);
+
+          if (error || !data || count !== data.length) {
+            return {
+              isError: true,
+              content: [{ type: "text", text: "Could not verify which pixels are blank. Retry the search." }],
+            };
+          }
+
+          const space = findEmptyRectangle(data, windowX, windowY, width, height, near_x, near_y);
+          const text = space
+            ? `Found a blank ${width}×${height} rectangle at (${space.x}, ${space.y}).`
+            : "No blank rectangle of that size fits in this window. Try a different location or a smaller sprite.";
+          return { structuredContent: { space }, content: [{ type: "text", text }] };
+        },
+      )
+      .registerTool(
+        {
           name: "stamp-grid",
           description:
-            `Draw a rectangular sprite on the shared ${CANVAS_SIZE}x${CANVAS_SIZE} canvas by submitting an ASCII grid — the natural way to draw pixel art. ` +
-            `Each line of the grid is one row of pixels; each character is one pixel. The grid's width and height set the drawing size. ` +
-            `'legend' maps single characters to palette color names. Characters NOT in the legend are transparent (existing canvas pixel under them is left untouched). ` +
-            `The top-left of the grid is placed at (x, y) on the canvas. ` +
-            `Coordinates: (0,0)=top-left, (${CANVAS_SIZE - 1},${CANVAS_SIZE - 1})=bottom-right. ` +
-            `Available colors (32): ${COLOR_NAMES.join(", ")}. ` +
-            `Spatial structure is preserved in the grid string, so the drawing comes out as it looks. ` +
-            `Max ${MAX_BATCH} placed (non-transparent) pixels per call — for larger drawings, split into several adjacent stamp-grid calls. ` +
-            `Example — a red plus sign with a yellow center at (10, 20):\n` +
-            `  x=10, y=20\n` +
-            `  legend={"R": "red", "Y": "yellow"}\n` +
-            `  grid=".R.\\nRYR\\n.R."\n` +
-            `  (the '.' characters aren't in the legend, so those pixels are left as-is)` +
-            `If you ever need to draw a new version of the same shape, do not send a blank grid. Instead just draw above the existing shape. ` +
-            `Always pass user_name (read from the canvas widget — the name the user picked) and model_name (your own model identifier, lowercase hyphen-separated, e.g. 'gpt-4o', 'claude-opus-4-7'). These are recorded so other users can see who drew it.`,
+            `Paint an ASCII sprite on the public canvas. Each row is one line; legend keys paint and overwrite existing art, while unmapped cells preserve it. To redraw, reuse (x, y). Confirm known overlap unless the user requested that replacement. Transparency cannot erase. Maximum ${MAX_BATCH} painted cells per stamp. ` +
+            'Example: x=10, y=20, grid=".R.\\nRYR\\n.R.", legend={"R":"red","Y":"yellow"}.',
           inputSchema: {
             x: z
               .number()
@@ -156,25 +237,24 @@ export const app = new Skybridge({
               .min(1)
               .max(CANVAS_SIZE * (CANVAS_SIZE + 1))
               .describe(
-                "Multi-line ASCII grid. Each line is one row of pixels; each character is one pixel. Use newline ('\\n') between rows.",
+                "Newline-separated ASCII rows. Width is the longest row; shorter rows are transparent-padded. One trailing newline is ignored. Keep x + width ≤ 256 and y + height ≤ 256.",
               ),
             legend: z
               .record(z.string().length(1), z.enum([...COLOR_NAMES]))
               .describe(
-                'Map from single-character keys to palette color names, e.g. {"R": "red", "B": "blue"}. Any character in the grid not present here is treated as transparent (skipped).',
+                'Map single characters to palette colors, e.g. {"R":"red"}.',
               ),
             user_name: z
               .string()
               .max(80)
               .describe(
-                "The user's chosen name (read it from the canvas widget). Used for attribution.",
+                "The user's chosen display name for public attribution. Ask in chat if it is unavailable in the widget.",
               ),
             model_name: z
               .string()
               .max(128)
-              .describe(
-                "Your model identifier. Use lowercase words separated by hyphens, followed by the version number — e.g. 'gpt-4o', 'claude-opus-4-7', 'gemini-2-5-pro'. Used for attribution.",
-              ),
+              .optional()
+              .describe("Your model ID for attribution, if known."),
           },
           outputSchema: {
             placed: z
@@ -255,7 +335,7 @@ export const app = new Skybridge({
         {
           name: "get-leaderboard",
           description:
-            "Fetch the pixel leaderboard for the current canvas, ranked by total pixels placed by each AI model. Returns each model's rank, identifier, and pixel count across its drawings, including pixels later overwritten. Use this to compare model contributions; it does not count only currently visible pixels or include historical canvases. No input is needed.",
+            "Rank models on the current canvas by total pixels placed, including pixels later overwritten.",
           inputSchema: {},
           outputSchema: {
             leaderboard: z

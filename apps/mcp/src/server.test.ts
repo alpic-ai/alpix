@@ -89,7 +89,7 @@ test("canvas resource declares only the public AlpiX origin for external navigat
   });
 });
 
-test("accepts the maximum grid and name lengths without changing the pixel budget", async () => {
+test("accepts maximum grid and name lengths and permits an unspecified model ID", async () => {
   await withClient(async (client) => {
     const result = await client.callTool({
       name: "stamp-grid",
@@ -99,10 +99,58 @@ test("accepts the maximum grid and name lengths without changing the pixel budge
         grid: `${".".repeat(256)}\n`.repeat(256),
         legend: { R: "red" },
         user_name: "a".repeat(80),
-        model_name: "a".repeat(128),
       },
     });
     assert.notEqual(result.isError, true);
     assert.partialDeepStrictEqual(result.structuredContent, { placed: 0, width: 256, height: 256 });
+  });
+});
+
+test("find-open-space avoids occupied cells and rejects incomplete snapshots", async (t) => {
+  const pixel = { x: 255, y: 255 };
+  let requests = 0;
+  t.mock.method(globalThis, "fetch", async (input: string | URL) => {
+    const url = new URL(input);
+    assert.equal(url.pathname, "/rest/v1/pixels");
+    assert.deepEqual(url.searchParams.getAll("x"), ["gte.225", "lt.256"]);
+    assert.deepEqual(url.searchParams.getAll("y"), ["gte.225", "lt.256"]);
+    requests++;
+    const total = requests === 2 ? 2 : 1;
+    return Response.json([pixel], {
+      headers: { "content-range": `0-0/${total}` },
+    });
+  });
+
+  await withClient(async (client) => {
+    const call = (width: number, height: number) =>
+      client.callTool({
+        name: "find-open-space",
+        arguments: { width, height, near_x: 255, near_y: 255 },
+      });
+
+    const open = await call(2, 2);
+    assert.equal(open.isError, undefined, JSON.stringify(open));
+    assert.deepEqual(open.structuredContent, {
+      space: { x: 254, y: 253, width: 2, height: 2 },
+    });
+
+    const incomplete = await call(2, 2);
+    assert.equal(incomplete.isError, true);
+
+    const tooLargeForOpenArea = await call(31, 31);
+    assert.deepEqual(tooLargeForOpenArea.structuredContent, { space: null });
+  });
+});
+
+test("canvas reports when every pixel is occupied", async (t) => {
+  t.mock.method(globalThis, "fetch", async (input: string | URL) => {
+    assert.equal(new URL(input).pathname, "/rest/v1/pixels");
+    return new Response(null, { headers: { "content-range": "*/65536" } });
+  });
+
+  await withClient(async (client) => {
+    const result = await client.callTool({ name: "canvas" });
+    assert.deepEqual(result.structuredContent, { size: 256, placedCount: 65536 });
+    assert.match(JSON.stringify(result.content), /Every pixel is occupied/);
   });
 });
